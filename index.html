@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Analiza Cząstek PM</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
   <style>
     :root {
       --navy:   #1a3558;
@@ -644,8 +646,14 @@
 
   function makeChart(id, config) {
     const ctx = document.getElementById(id);
-    if (!ctx) return;
-    activeCharts.push(new Chart(ctx, config));
+    if (!ctx) return null;
+    const chart = new Chart(ctx, config);
+    activeCharts.push(chart);
+    return chart;
+  }
+
+  function resetZoomCumul() {
+    if (window._cumulChart) window._cumulChart.resetZoom();
   }
 
   /* ══════════════════════════════════════════
@@ -802,10 +810,17 @@
         </div>
 
         <!-- Wykres 3: skumulowane słupkowe + błędy -->
-        <div class="chart-card">
-          <div class="chart-title">Wartości skumulowane (x̄ ± odchylenie standardowe)</div>
-          <div class="chart-desc">Średnie zliczania skumulowanego z słupkami błędu.</div>
-          <canvas id="ch-cumul" height="200"></canvas>
+        <div class="chart-card chart-full">
+          <div class="chart-title">Wartości skumulowane (x̄ ± 95% CI)</div>
+          <div class="chart-desc">
+            Skala logarytmiczna — widoczny zakres od kilku do kilkudziesięciu tysięcy szt./L.
+            <span style="color:#2563a8;font-weight:bold">Scroll</span> = zoom &nbsp;|&nbsp;
+            <span style="color:#2563a8;font-weight:bold">Przeciągnij</span> = przesuwanie &nbsp;|&nbsp;
+            <button onclick="resetZoomCumul()" style="font-size:16px;padding:3px 14px;border-radius:5px;border:1px solid #2563a8;color:#2563a8;background:#fff;cursor:pointer;">Reset zoom</button>
+          </div>
+          <div style="position:relative;height:460px">
+            <canvas id="ch-cumul"></canvas>
+          </div>
         </div>
 
         <!-- Wykres 4: parametry środowiskowe -->
@@ -983,42 +998,62 @@
     });
 
     /* ── Chart 3: Cumulative bar + error bars ── */
-    makeChart('ch-cumul', {
+    const cumulChart = makeChart('ch-cumul', {
       type: 'bar',
       data: {
         labels: pmLabels,
         datasets: [{
           label: 'Średnia skumulowana',
-          data: pmStats.map(r => r.mean),
-          ciBars:    pmStats.map(r => r.ci95),
-          backgroundColor: rgba('#2563a8', 0.70),
-          borderColor: '#1a3558',
+          data:    pmStats.map(r => r.mean),
+          ciBars:  pmStats.map(r => r.ci95),
+          backgroundColor: pmStats.map((_, i) => rgba(PALETTE[i % PALETTE.length], 0.72)),
+          borderColor:     pmStats.map((_, i) => PALETTE[i % PALETTE.length]),
           borderWidth: 2,
-          borderRadius: 4,
+          borderRadius: 5,
         }]
       },
       options: {
         responsive: true,
-        plugins: { legend: { display: false },
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
           tooltip: {
             callbacks: {
               label: ctx => {
                 const s = pmStats[ctx.dataIndex];
-                return [`Średnia: ${fmtNum(s.mean,1)}`, `± ${fmtNum(s.std,1)}`];
+                return [
+                  `Średnia: ${fmtNum(s.mean,1)} szt./L`,
+                  `95% CI: ± ${fmtNum(s.ci95,1)}`,
+                  `Min: ${fmtNum(s.min,0)}   Max: ${fmtNum(s.max,0)}`,
+                ];
               }
             }
+          },
+          zoom: {
+            pan:  { enabled: true,  mode: 'y' },
+            zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: 'y' },
           }
         },
         scales: {
-          x: { ticks: { font: { size: 14 } }, grid: { color: '#dde3ed' } },
+          x: { ticks: { font: { size: 15 }, color: '#1a3558' }, grid: { color: '#dde3ed' } },
           y: {
-            title: { display: true, text: 'szt./L', font: { size: 14 } },
-            ticks: { font: { size: 13 }, callback: v => v.toLocaleString('pl-PL') },
+            type: 'logarithmic',
+            min: 1,
+            title: { display: true, text: 'Liczba cząstek (szt./L)', font: { size: 14 } },
+            ticks: {
+              font: { size: 13 },
+              callback: v => {
+                const log = Math.log10(v);
+                return Number.isInteger(log) ? v.toLocaleString('pl-PL') : '';
+              }
+            },
             grid: { color: '#dde3ed' }
           }
         }
       }
     });
+
+    window._cumulChart = cumulChart;
 
     /* ── Chart 4: Environmental parameters ── */
     if (envStats.length) {
