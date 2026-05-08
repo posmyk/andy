@@ -722,7 +722,7 @@
         Odchylenie standardowe liczone metodą nieobciążoną (dzielnik <em>n</em>&minus;1).
         &emsp;|&emsp;
         <strong>95% CI</strong> = t<sub>0,025; n−1</sub> · s / √n — przedział ufności dla średniej.
-        Na wykresach: <span style="font-weight:bold;color:#1a1a1a">■ grube słupki = ± odchylenie standardowe</span>,
+        Na wykresach:
         <span style="font-weight:bold;color:#c0392b">■ cienkie słupki = ±95% CI</span>.
       </div>
       <div class="n-row">
@@ -785,8 +785,7 @@
         <div class="chart-card chart-full">
           <div class="chart-title">Rozkład wielkości cząstek — wartości różnicowe</div>
           <div class="chart-desc">
-            Słupek = średnia (x̄). Słupki błędu: <strong style="color:#1a1a1a">grube = ± odchylenie standardowe</strong>,
-            <strong style="color:#c0392b">cienkie czerwone = 95% CI</strong>. Skala logarytmiczna.
+            Słupek = średnia (x̄). Słupki błędu: <strong style="color:#c0392b">= 95% CI</strong>. Skala logarytmiczna.
           </div>
           <div style="position:relative; height:400px">
             <canvas id="ch-diff-dist"></canvas>
@@ -849,7 +848,6 @@
         datasets: [{
           label: 'Średnia liczba cząstek',
           data:       diffStats.map(r => r.mean),
-          errorBars:  diffStats.map(r => r.std),
           ciBars:     diffStats.map(r => r.ci95),
           backgroundColor: diffStats.map((_, i) => rgba(PALETTE[i % PALETTE.length], 0.75)),
           borderColor:     diffStats.map((_, i) => PALETTE[i % PALETTE.length]),
@@ -992,7 +990,6 @@
         datasets: [{
           label: 'Średnia skumulowana',
           data: pmStats.map(r => r.mean),
-          errorBars: pmStats.map(r => r.std),
           ciBars:    pmStats.map(r => r.ci95),
           backgroundColor: rgba('#2563a8', 0.70),
           borderColor: '#1a3558',
