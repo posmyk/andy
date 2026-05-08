@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analiza Cząstek PM</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --navy:   #1a3558;
+      --blue:   #2563a8;
+      --gold:   #c8971c;
+      --bg:     #f2f4f8;
+      --card:   #ffffff;
+      --row-alt:#eef2f9;
+      --green:  #1a7a3c;
+      --red:    #c0392b;
+      --fs:     19px;
+      --fs-lg:  23px;
+      --fs-xl:  28px;
+      --fs-ttl: 34px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Georgia", "Times New Roman", serif;
+      font-size: var(--fs);
+      line-height: 1.6;
+      background: var(--bg);
+      color: #111;
+      padding: 36px 28px 60px;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      border-bottom: 4px double var(--navy);
+      padding-bottom: 20px;
+      margin-bottom: 12px;
+    }
+    header h1 { font-size: var(--fs-ttl); color: var(--navy); letter-spacing: .03em; }
+    header p  { font-size: var(--fs-lg); color: #555; font-style: italic; margin-top: 6px; }
+
+    #drop-zone {
+      border: 3px dashed var(--blue);
+      border-radius: 14px;
+      background: #ddeaff;
+      padding: 52px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: background .18s, border-color .18s;
+      margin: 28px 0 0;
+      user-select: none;
+    }
+    #drop-zone:hover, #drop-zone.over { background: #c5d9ff; border-color: var(--navy); }
+    #drop-zone .icon { font-size: 72px; display: block; margin-bottom: 14px; }
+    #drop-zone .main-text { font-size: var(--fs-xl); color: var(--navy); font-weight: bold; }
+    #drop-zone .hint { font-size: var(--fs); color: #555; margin-top: 8px; }
+    #file-input { display: none; }
+
+    .btn-row {
+      display: flex; justify-content: center; gap: 20px;
+      margin: 26px 0 32px; flex-wrap: wrap;
+    }
+    button {
+      font-family: inherit; font-size: var(--fs-lg);
+      padding: 15px 44px; border: none; border-radius: 9px;
+      cursor: pointer; transition: filter .15s, transform .1s;
+    }
+    button:hover  { filter: brightness(1.12); transform: translateY(-1px); }
+    button:active { transform: translateY(0); filter: brightness(.95); }
+    #btn-analyze { background: var(--navy); color: #fff; }
+    #btn-clear   { background: #7f8c8d;    color: #fff; }
+
+    #file-section {
+      display: none; background: var(--card);
+      border: 1px solid #c8d3e0; border-radius: 10px;
+      padding: 20px 24px; margin-bottom: 30px;
+    }
+    #file-section h3 {
+      font-size: var(--fs-lg); color: var(--navy);
+      margin-bottom: 14px; border-bottom: 1px solid #dde3ed; padding-bottom: 8px;
+    }
+    .f-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid #edf0f5; font-size: var(--fs); gap: 12px;
+    }
+    .f-item:last-child { border-bottom: none; }
+    .f-item .fname { color: #222; flex: 1; }
+    .f-ok  { color: var(--green); font-weight: bold; }
+    .f-err { color: var(--red);   font-weight: bold; }
+    .btn-del {
+      background: none; border: 2px solid var(--red); color: var(--red);
+      font-size: var(--fs); padding: 4px 16px; border-radius: 6px;
+      cursor: pointer; white-space: nowrap;
+      transition: background .15s, color .15s; flex-shrink: 0;
+    }
+    .btn-del:hover { background: var(--red); color: #fff; transform: none; filter: none; }
+
+    .f-warnings {
+      background: #fff8e1;
+      border-left: 4px solid #e6a817;
+      border-radius: 0 6px 6px 0;
+      margin: 2px 0 6px 28px;
+      padding: 6px 14px;
+      font-size: 17px;
+      color: #5a3e00;
+      line-height: 1.5;
+    }
+    .f-warnings li { margin: 2px 0; list-style: none; padding-left: 4px; }
+    .f-warnings li::before { content: "⚠ "; }
+    .warn-badge {
+      display: inline-block;
+      background: #e6a817;
+      color: #fff;
+      font-size: 15px;
+      font-weight: bold;
+      border-radius: 999px;
+      padding: 1px 10px;
+      margin-left: 8px;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .fname {
+      cursor: pointer;
+      text-decoration: underline dotted #999;
+      transition: color .15s;
+    }
+    .fname:hover { color: var(--blue); }
+
+    /* ── Modal ── */
+    #modal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(10,20,40,.55);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    #modal-overlay.open { display: flex; }
+    #modal-box {
+      background: var(--card);
+      border-radius: 12px;
+      box-shadow: 0 8px 40px rgba(0,0,0,.35);
+      width: 100%;
+      max-width: 720px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 24px 14px;
+      border-bottom: 2px solid var(--gold);
+      gap: 12px;
+    }
+    #modal-filename {
+      font-size: var(--fs-lg);
+      color: var(--navy);
+      font-weight: bold;
+      word-break: break-all;
+    }
+    #modal-close {
+      background: none;
+      border: 2px solid #aaa;
+      color: #444;
+      font-size: var(--fs-lg);
+      padding: 4px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #modal-close:hover { border-color: var(--red); color: var(--red); transform: none; filter: none; }
+    #modal-body {
+      overflow-y: auto;
+      padding: 20px 24px;
+    }
+    #modal-pre {
+      font-family: "Courier New", Courier, monospace;
+      font-size: var(--fs-lg);
+      line-height: 1.3;
+      color: #111;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #modal-pre .hi { color: var(--navy); font-weight: bold; }
+
+    #results { margin-top: 4px; }
+
+    .section-head {
+      font-size: var(--fs-xl); color: var(--navy);
+      border-bottom: 2px solid var(--gold);
+      padding-bottom: 8px; margin: 40px 0 18px; letter-spacing: .02em;
+    }
+
+    .info-box {
+      background: #fffbea; border-left: 6px solid var(--gold);
+      padding: 14px 20px; border-radius: 0 8px 8px 0;
+      font-size: var(--fs); color: #444; margin-bottom: 22px;
+    }
+    .info-box strong { color: var(--navy); }
+
+    .n-badge {
+      display: inline-block; background: var(--navy); color: #fff;
+      font-size: var(--fs-lg); padding: 8px 28px;
+      border-radius: 999px; margin: 0 auto 28px;
+    }
+    .n-row { text-align: center; }
+
+    .tbl-wrap { overflow-x: auto; margin-bottom: 8px; }
+    table.stats {
+      width: 100%; border-collapse: collapse;
+      font-size: var(--fs-lg); min-width: 620px;
+    }
+    table.stats th {
+      background: var(--navy); color: #fff;
+      padding: 14px 20px; text-align: center;
+      font-weight: normal; font-size: var(--fs); letter-spacing: .02em;
+    }
+    table.stats th:first-child { text-align: left; }
+    table.stats td {
+      padding: 13px 20px; text-align: center;
+      border: 1px solid #d0d8e8; vertical-align: middle;
+    }
+    table.stats td:first-child { text-align: left; font-weight: bold; color: var(--navy); }
+    table.stats tr:nth-child(even) td { background: var(--row-alt); }
+    table.stats tr:hover td { background: #dbe6ff; }
+
+    .val-sum  { color: #1a1a1a; }
+    .val-mean { color: #1a3558; font-weight: bold; }
+    .val-std  { color: #555; }
+
+    .bar-cell { position: relative; }
+    .bar-bg {
+      position: absolute; left: 0; top: 0; height: 100%;
+      background: #bcd2ff; opacity: .45; border-radius: 3px; pointer-events: none;
+    }
+    .bar-val { position: relative; }
+
+    .err-msg {
+      background: #fde8e8; border: 2px solid var(--red); color: var(--red);
+      padding: 18px 24px; border-radius: 8px;
+      font-size: var(--fs-lg); text-align: center; margin: 12px 0;
+    }
+
+    /* ── Charts ── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 12px;
+    }
+    .chart-full { grid-column: 1 / -1; }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid #c8d3e0;
+      border-radius: 12px;
+      padding: 24px 24px 20px;
+    }
+    .chart-title {
+      font-size: var(--fs-lg);
+      color: var(--navy);
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+    .chart-desc {
+      font-size: 16px;
+      color: #666;
+      font-style: italic;
+      margin-bottom: 18px;
+    }
+    .chart-card canvas { display: block; width: 100% !important; }
+
+    @media (max-width: 720px) {
+      .charts-grid { grid-template-columns: 1fr; }
+      .chart-full  { grid-column: 1; }
+    }
+
+    footer {
+      text-align: center; margin-top: 60px; color: #999;
+      font-size: 16px; font-style: italic;
+      border-top: 1px solid #ccc; padding-top: 16px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Analiza Cząstek PM</h1>
+  <p>Statystyki jakości powietrza — pomiary wielopróbkowe</p>
+</header>
+
+<div id="drop-zone">
+  <span class="icon">📂</span>
+  <div class="main-text">Przeciągnij pliki TXT tutaj lub kliknij, aby wybrać</div>
+  <div class="hint">Można wybrać wiele plików jednocześnie (ok. 10 plików)</div>
+  <input type="file" id="file-input" accept=".txt" multiple>
+</div>
+
+<div class="btn-row">
+  <button id="btn-analyze" onclick="analyze()">Oblicz statystyki</button>
+  <button id="btn-clear"   onclick="clearAll()">Wyczyść wszystko</button>
+</div>
+
+<!-- Modal -->
+<div id="modal-overlay" onclick="closeModal(event)">
+  <div id="modal-box">
+    <div id="modal-header">
+      <span id="modal-filename"></span>
+      <button id="modal-close" onclick="closeModal()">✕ Zamknij</button>
+    </div>
+    <div id="modal-body">
+      <pre id="modal-pre"></pre>
+    </div>
+  </div>
+</div>
+
+<div id="file-section">
+  <h3>Załadowane pliki pomiarowe</h3>
+  <div id="file-items"></div>
+</div>
+
+<div id="results"></div>
+
+<footer>Aplikacja do użytku naukowego — obliczenia po stronie przeglądarki, dane nie są wysyłane na serwer</footer>
+
+<script>
+  let loadedFiles = [];
+  let activeCharts = [];
+
+  /* ── Drag & drop ── */
+  const dropZone  = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('over');
+    loadFiles([...e.dataTransfer.files].filter(f => f.name.toLowerCase().endsWith('.txt')));
+  });
+  fileInput.addEventListener('change', () => loadFiles([...fileInput.files]));
+
+  function loadFiles(files) {
+    Promise.all(files.map(f => new Promise(res => {
+      const r = new FileReader();
+      r.onload = e => res({ name: f.name, content: e.target.result });
+      r.readAsText(f, 'utf-8');
+    }))).then(results => {
+      results.forEach(r => { if (!loadedFiles.find(f => f.name === r.name)) loadedFiles.push(r); });
+      renderFileList();
+    });
+  }
+
+  /* ── Validation ── */
+  function validateFile(data) {
+    const warns = [];
+    const keys   = ['pm_0_3','pm_0_5','pm_1_0','pm_2_5','pm_5_0','pm_10'];
+    const labels = ['0,3 μm','0,5 μm','1,0 μm','2,5 μm','5,0 μm','10 μm'];
+
+    /* 1. Odwrócona kolejność skumulowana — fizycznie niemożliwa */
+    for (let i = 0; i < keys.length - 1; i++) {
+      const a = data[keys[i]], b = data[keys[i+1]];
+      if (a !== undefined && b !== undefined && a < b)
+        warns.push(`Odwrócona kolejność: ${labels[i]} (${a}) < ${labels[i+1]} (${b})`);
+    }
+
+    /* 2. Zero dla jakiejkolwiek frakcji */
+    keys.forEach((k, i) => {
+      if (data[k] === 0) warns.push(`Zerowa liczba cząstek dla ${labels[i]}`);
+    });
+
+    /* 3. Wszystkie frakcje identyczne — czujnik może być zablokowany */
+    const pmVals = keys.map(k => data[k]).filter(v => v !== undefined);
+    if (pmVals.length > 1 && pmVals.every(v => v === pmVals[0]))
+      warns.push(`Wszystkie wartości PM identyczne (${pmVals[0]}) — możliwa awaria czujnika`);
+
+    /* 4. Wilgotność krytyczna dla optycznych liczników cząstek */
+    if (data.RH !== undefined) {
+      if (data.RH >= 95) warns.push(`Wilgotność ${data.RH}% ≥ 95% — wyniki mogą być zafałszowane (kondensacja)`);
+      else if (data.RH > 85) warns.push(`Wysoka wilgotność: ${data.RH}% — zalecana ostrożność w interpretacji`);
+    }
+
+    /* 5. Temperatura poza typowym zakresem roboczym czujnika */
+    if (data.AT !== undefined) {
+      if (data.AT > 50)  warns.push(`Temperatura ${data.AT}°C przekracza typowy zakres roboczy (>50°C)`);
+      if (data.AT < 0)   warns.push(`Temperatura ${data.AT}°C poniżej zera — ryzyko błędu czujnika`);
+    }
+
+    /* 6. Punkt rosy bliski temperaturze powietrza — ryzyko kondensacji */
+    if (data.AT !== undefined && data.DP !== undefined && (data.AT - data.DP) < 2)
+      warns.push(`Punkt rosy (${data.DP}°C) bliski temperaturze (${data.AT}°C) — możliwa kondensacja`);
+
+    /* 7. Nierealistycznie wysoka dominanta dla dużych frakcji */
+    if (data.pm_5_0 !== undefined && data.pm_0_3 !== undefined && data.pm_5_0 > data.pm_0_3 * 0.5)
+      warns.push(`Duże cząstki (≥5 μm: ${data.pm_5_0}) stanowią >50% zliczeń ≥0,3 μm — anomalia`);
+
+    return warns;
+  }
+
+  /* ── Outlier detection across files (> 2σ) ── */
+  function detectOutliers(parsedAll) {
+    const keys = ['pm_0_3','pm_0_5','pm_1_0','pm_2_5','pm_5_0','pm_10','AT','RH','DP','WB'];
+    const keyLabel = {
+      pm_0_3:'≥0,3 μm', pm_0_5:'≥0,5 μm', pm_1_0:'≥1,0 μm',
+      pm_2_5:'≥2,5 μm', pm_5_0:'≥5,0 μm', pm_10:'≥10 μm',
+      AT:'Temperatura', RH:'Wilgotność', DP:'Punkt rosy', WB:'Term. mokry',
+    };
+
+    /* per-key: mean and std across all valid files */
+    const groupStats = {};
+    for (const k of keys) {
+      const vals = parsedAll.map(d => d ? d[k] : undefined).filter(v => v !== undefined);
+      if (vals.length < 3) continue;          /* need ≥3 points for outlier detection */
+      const mean = vals.reduce((a,b) => a+b, 0) / vals.length;
+      const std  = Math.sqrt(vals.reduce((a,b) => a + (b-mean)**2, 0) / (vals.length - 1));
+      groupStats[k] = { mean, std };
+    }
+
+    /* per-file: list of outlier warnings */
+    return parsedAll.map(data => {
+      if (!data) return [];
+      const warns = [];
+      for (const k of keys) {
+        const gs = groupStats[k];
+        if (!gs || gs.std === 0) continue;
+        const v = data[k];
+        if (v === undefined) continue;
+        const z = Math.abs(v - gs.mean) / gs.std;
+        if (z > 2) {
+          const dir = v > gs.mean ? 'powyżej' : 'poniżej';
+          warns.push(
+            `Wartość odstająca — ${keyLabel[k]}: ${v} (${z.toFixed(1)}σ ${dir} średniej grupowej ${gs.mean.toFixed(1)})`
+          );
+        }
+      }
+      return warns;
+    });
+  }
+
+  /* ── File list ── */
+  function renderFileList() {
+    const sec  = document.getElementById('file-section');
+    const cont = document.getElementById('file-items');
+    if (loadedFiles.length === 0) { sec.style.display = 'none'; return; }
+    sec.style.display = 'block';
+
+    const parsedAll   = loadedFiles.map(f => parseFile(f.content));
+    const outlierWarn = detectOutliers(parsedAll);
+
+    cont.innerHTML = loadedFiles.map((f, i) => {
+      const data  = parsedAll[i];
+      const ok    = data !== null;
+      const warns = [
+        ...(ok ? validateFile(data) : []),
+        ...outlierWarn[i],
+      ];
+      const wBadge = warns.length ? `<span class="warn-badge">⚠ ${warns.length}</span>` : '';
+      const wList  = warns.length
+        ? `<div class="f-warnings"><ul>${warns.map(w => `<li>${w}</li>`).join('')}</ul></div>`
+        : '';
+      return `<div>
+        <div class="f-item">
+          <span class="fname" onclick="showFile(${i})" title="Kliknij, aby zobaczyć zawartość">${i + 1}.&nbsp; ${f.name}${wBadge}</span>
+          <span class="${ok ? 'f-ok' : 'f-err'}">${ok ? '✓ Odczytano poprawnie' : '✗ Nie rozpoznano formatu'}</span>
+          <button class="btn-del" onclick="removeFile(${i})">✕ Usuń</button>
+        </div>${wList}
+      </div>`;
+    }).join('');
+  }
+
+  function removeFile(index) {
+    loadedFiles.splice(index, 1);
+    renderFileList();
+  }
+
+  /* ── Modal ── */
+  const PM_RE = /(\b(?:0\.3|0\.5|1\.0?|2\.5|5\.0?|10)\s*um\b.*)/gi;
+  const ENV_RE = /(\b(?:AT|RH|DP|WB)\s*[:\s].*)/g;
+
+  function showFile(index) {
+    const f = loadedFiles[index];
+    document.getElementById('modal-filename').textContent = f.name;
+    const escaped = f.content
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const highlighted = escaped
+      .replace(/((?:0\.3|0\.5|1\.0?|2\.5|5\.0?|10)\s*um[^\n]*)/gi, '<span class="hi">$1</span>')
+      .replace(/((?:AT|RH|DP|WB)\s*[:\s][^\n]*)/g, '<span class="hi">$1</span>');
+    document.getElementById('modal-pre').innerHTML = highlighted;
+    document.getElementById('modal-overlay').classList.add('open');
+    document.addEventListener('keydown', onEsc);
+  }
+
+  function closeModal(e) {
+    if (e && e.target !== document.getElementById('modal-overlay') && e.type === 'click') return;
+    document.getElementById('modal-overlay').classList.remove('open');
+    document.removeEventListener('keydown', onEsc);
+  }
+
+  function onEsc(e) { if (e.key === 'Escape') closeModal(); }
+
+  /* ── Parser ── */
+  function parseFile(text) {
+    const data = {};
+    const sizes = [
+      { key: 'pm_0_3', re: /\b0\.3\s*um\s*[:\s]\s*([\d]+)/i },
+      { key: 'pm_0_5', re: /\b0\.5\s*um\s*[:\s]\s*([\d]+)/i },
+      { key: 'pm_1_0', re: /\b1\.0?\s*um\s*[:\s]\s*([\d]+)/i },
+      { key: 'pm_2_5', re: /\b2\.5\s*um\s*[:\s]\s*([\d]+)/i },
+      { key: 'pm_5_0', re: /\b5\.0?\s*um\s*[:\s]\s*([\d]+)/i },
+      { key: 'pm_10',  re: /\b10\s*um\s*[:\s]\s*([\d]+)/i   },
+    ];
+    const envParams = [
+      { key: 'AT', re: /\bAT\s*[:\s]\s*([\d.]+)/ },
+      { key: 'RH', re: /\bRH\s*[:\s]\s*([\d.]+)/ },
+      { key: 'DP', re: /\bDP\s*[:\s]\s*([\d.]+)/ },
+      { key: 'WB', re: /\bWB\s*[:\s]\s*([\d.]+)/ },
+    ];
+    for (const line of text.split(/\r?\n/)) {
+      for (const s of sizes)     { const m = line.match(s.re);     if (m) data[s.key] = parseInt(m[1], 10); }
+      for (const p of envParams) { const m = line.match(p.re);     if (m) data[p.key] = parseFloat(m[1]);  }
+    }
+    if (data.pm_0_3 === undefined) return null;
+    return data;
+  }
+
+  /* ── t critical values for 95% CI (two-tailed, α=0.05) ── */
+  function tCrit95(df) {
+    const T = [NaN,12.706,4.303,3.182,2.776,2.571,2.447,2.365,2.306,2.262,2.228,
+               2.201,2.179,2.160,2.145,2.131,2.120,2.110,2.101,2.093,2.086,
+               2.080,2.074,2.069,2.064,2.060,2.056,2.052,2.048,2.045,2.042];
+    if (df <= 0)          return NaN;
+    if (df < T.length)    return T[df];
+    if (df <= 40)         return 2.021;
+    if (df <= 60)         return 2.000;
+    if (df <= 120)        return 1.980;
+    return 1.960;
+  }
+
+  /* ── Statistics ── */
+  function statistics(arr) {
+    const n    = arr.length;
+    const sum  = arr.reduce((a, b) => a + b, 0);
+    const mean = sum / n;
+    const std  = n > 1 ? Math.sqrt(arr.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : 0;
+    const sem  = n > 1 ? std / Math.sqrt(n) : 0;
+    const ci95 = n > 1 ? tCrit95(n - 1) * sem : 0;
+    return { n, sum, mean, std, sem, ci95, min: Math.min(...arr), max: Math.max(...arr), vals: arr };
+  }
+
+  function fmtNum(v, dec) {
+    if (v === undefined || isNaN(v)) return '–';
+    return v.toLocaleString('pl-PL', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  }
+
+  function barCell(value, maxValue, displayText) {
+    const pct = maxValue > 0 ? Math.round((value / maxValue) * 100) : 0;
+    return `<td class="bar-cell"><div class="bar-bg" style="width:${pct}%"></div><span class="bar-val">${displayText}</span></td>`;
+  }
+
+  /* ── Palette ── */
+  const PALETTE = [
+    '#2563a8','#c8971c','#1a7a3c','#c0392b','#7b3fa0',
+    '#16788a','#d4500a','#3d5a80','#6b7c3a','#8b4567',
+  ];
+  function rgba(hex, a) {
+    const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  /* ── Error-bar plugin (std dev + 95% CI) ── */
+  /* draws a vertical or horizontal error bar */
+  function drawEBar(ctx, ax, bHi, bLo, capW, color, lw, horiz) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = lw;
+    ctx.lineCap     = 'round';
+    ctx.beginPath();
+    if (horiz) {
+      ctx.moveTo(bHi, ax);  ctx.lineTo(bLo, ax);
+      ctx.moveTo(bHi, ax - capW); ctx.lineTo(bHi, ax + capW);
+      ctx.moveTo(bLo, ax - capW); ctx.lineTo(bLo, ax + capW);
+    } else {
+      ctx.moveTo(ax, bHi);  ctx.lineTo(ax, bLo);
+      ctx.moveTo(ax - capW, bHi); ctx.lineTo(ax + capW, bHi);
+      ctx.moveTo(ax - capW, bLo); ctx.lineTo(ax + capW, bLo);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const errorBarPlugin = {
+    id: 'errorBars',
+    afterDatasetsDraw(chart) {
+      if (chart.options.plugins?.errorBars === false) return;  /* wyłączony dla tego wykresu */
+      const { ctx } = chart;
+      const horiz = chart.options.indexAxis === 'y';           /* horizontal bar? */
+      const valScale = horiz ? chart.scales.x : chart.scales.y;
+      const isLog = valScale && valScale.type === 'logarithmic';
+      const vPx = v => valScale.getPixelForValue(isLog ? Math.max(v, 0.5) : v);
+
+      chart.data.datasets.forEach((ds, di) => {
+        if (!ds.errorBars && !ds.ciBars) return;
+        const meta = chart.getDatasetMeta(di);
+
+        meta.data.forEach((bar, ji) => {
+          const mean = ds.data[ji];
+          if (mean === undefined || mean === null) return;
+          const anchor = horiz ? bar.y : bar.x;   /* position along category axis */
+
+          if (ds.errorBars) {
+            const eb = ds.errorBars[ji];
+            if (eb != null) drawEBar(ctx, anchor, vPx(mean + eb), vPx(mean - eb), 11, '#1a1a1a', 2.2, horiz);
+          }
+          if (ds.ciBars) {
+            const ci = ds.ciBars[ji];
+            if (ci != null) drawEBar(ctx, anchor, vPx(mean + ci), vPx(mean - ci), 6, '#c0392b', 2.8, horiz);
+          }
+        });
+      });
+    }
+  };
+  Chart.register(errorBarPlugin);
+
+  /* ── Common chart defaults ── */
+  Chart.defaults.font.family = 'Georgia, "Times New Roman", serif';
+  Chart.defaults.font.size   = 15;
+  Chart.defaults.color       = '#222';
+
+  function destroyCharts() {
+    activeCharts.forEach(c => c.destroy());
+    activeCharts = [];
+  }
+
+  function makeChart(id, config) {
+    const ctx = document.getElementById(id);
+    if (!ctx) return;
+    activeCharts.push(new Chart(ctx, config));
+  }
+
+  /* ══════════════════════════════════════════
+     MAIN ANALYSIS
+  ══════════════════════════════════════════ */
+  function analyze() {
+    destroyCharts();
+    const resultsDiv = document.getElementById('results');
+
+    if (loadedFiles.length === 0) {
+      resultsDiv.innerHTML = '<div class="err-msg">Najpierw wczytaj pliki TXT!</div>'; return;
+    }
+    const parsed = loadedFiles.map(f => ({ name: f.name, data: parseFile(f.content) }))
+                              .filter(f => f.data !== null);
+    if (parsed.length === 0) {
+      resultsDiv.innerHTML = '<div class="err-msg">Żaden plik nie zawierał rozpoznawalnych danych.</div>'; return;
+    }
+
+    const pdata = parsed.map(f => f.data);
+    const names = parsed.map(f => f.name.replace(/\.txt$/i, ''));
+
+    /* ── PM defs ── */
+    const pmDefs = [
+      { key: 'pm_0_3', label: '≥ 0,3 μm' },
+      { key: 'pm_0_5', label: '≥ 0,5 μm' },
+      { key: 'pm_1_0', label: '≥ 1,0 μm' },
+      { key: 'pm_2_5', label: '≥ 2,5 μm' },
+      { key: 'pm_5_0', label: '≥ 5,0 μm' },
+      { key: 'pm_10',  label: '≥ 10 μm'  },
+    ];
+    const diffDefs = [
+      { label: '0,3–0,5 μm', a: 'pm_0_3', b: 'pm_0_5' },
+      { label: '0,5–1,0 μm', a: 'pm_0_5', b: 'pm_1_0' },
+      { label: '1,0–2,5 μm', a: 'pm_1_0', b: 'pm_2_5' },
+      { label: '2,5–5,0 μm', a: 'pm_2_5', b: 'pm_5_0' },
+      { label: '5,0–10 μm',  a: 'pm_5_0', b: 'pm_10'  },
+      { label: '> 10 μm',    a: 'pm_10',  b: null      },
+    ];
+    const envDefs = [
+      { key: 'AT', label: 'Temperatura (°C)' },
+      { key: 'RH', label: 'Wilgotność (%)' },
+      { key: 'DP', label: 'Punkt rosy (°C)' },
+      { key: 'WB', label: 'Term. mokry (°C)' },
+    ];
+
+    const pmStats = pmDefs.map(d => {
+      const vals = pdata.map(p => p[d.key]).filter(v => v !== undefined);
+      return vals.length ? { ...d, ...statistics(vals) } : null;
+    }).filter(Boolean);
+
+    const diffStats = diffDefs.map(d => {
+      const vals = pdata.map(p => {
+        const va = p[d.a], vb = d.b ? p[d.b] : 0;
+        return (va !== undefined && (d.b === null || vb !== undefined)) ? Math.max(0, va - vb) : undefined;
+      }).filter(v => v !== undefined);
+      return vals.length ? { ...d, ...statistics(vals) } : null;
+    }).filter(Boolean);
+
+    const envStats = envDefs.map(d => {
+      const vals = pdata.map(p => p[d.key]).filter(v => v !== undefined);
+      return vals.length ? { ...d, ...statistics(vals) } : null;
+    }).filter(Boolean);
+
+    const maxSum      = Math.max(...pmStats.map(r => r.sum));
+    const maxMean     = Math.max(...pmStats.map(r => r.mean));
+    const maxDiffSum  = Math.max(...diffStats.map(r => r.sum));
+    const maxDiffMean = Math.max(...diffStats.map(r => r.mean));
+
+    /* ── HTML ── */
+    resultsDiv.innerHTML = `
+      <div class="info-box">
+        <strong>Uwaga:</strong> Liczby cząstek są <em>skumulowane</em> (≥ danego rozmiaru).
+        Tabela różnicowa pokazuje cząstki wyłącznie w danym przedziale.
+        Odchylenie standardowe liczone metodą nieobciążoną (dzielnik <em>n</em>&minus;1).
+        &emsp;|&emsp;
+        <strong>95% CI</strong> = t<sub>0,025; n−1</sub> · s / √n — przedział ufności dla średniej.
+        Na wykresach: <span style="font-weight:bold;color:#1a1a1a">■ grube słupki = ± odchylenie standardowe</span>,
+        <span style="font-weight:bold;color:#c0392b">■ cienkie słupki = ±95% CI</span>.
+      </div>
+      <div class="n-row">
+        <span class="n-badge">Liczba plików w analizie: ${parsed.length} / ${loadedFiles.length}</span>
+      </div>
+
+      <h2 class="section-head">1. Stężenia cząstek PM — wartości skumulowane</h2>
+      <div class="tbl-wrap"><table class="stats">
+        <thead><tr>
+          <th>Rozmiar cząstek</th><th>Suma (Σ)</th><th>Średnia (x̄)</th>
+          <th>Odch. standardowe (s)</th><th>95% CI</th><th>Minimum</th><th>Maksimum</th>
+        </tr></thead>
+        <tbody>${pmStats.map(r => `<tr>
+          <td>${r.label}</td>
+          ${barCell(r.sum,  maxSum,  `<span class="val-sum">${fmtNum(r.sum,0)}</span>`)}
+          ${barCell(r.mean, maxMean, `<span class="val-mean">${fmtNum(r.mean,1)}</span>`)}
+          <td><span class="val-std">± ${fmtNum(r.std,1)}</span></td>
+          <td style="color:#c0392b;font-weight:bold">± ${fmtNum(r.ci95,1)}</td>
+          <td>${fmtNum(r.min,0)}</td><td>${fmtNum(r.max,0)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+
+      <h2 class="section-head">2. Liczba cząstek — przedziały różnicowe</h2>
+      <div class="tbl-wrap"><table class="stats">
+        <thead><tr>
+          <th>Przedział rozmiarów</th><th>Suma (Σ)</th><th>Średnia (x̄)</th>
+          <th>Odch. standardowe (s)</th><th>95% CI</th><th>Minimum</th><th>Maksimum</th>
+        </tr></thead>
+        <tbody>${diffStats.map(r => `<tr>
+          <td>${r.label}</td>
+          ${barCell(r.sum,  maxDiffSum,  `<span class="val-sum">${fmtNum(r.sum,0)}</span>`)}
+          ${barCell(r.mean, maxDiffMean, `<span class="val-mean">${fmtNum(r.mean,1)}</span>`)}
+          <td><span class="val-std">± ${fmtNum(r.std,1)}</span></td>
+          <td style="color:#c0392b;font-weight:bold">± ${fmtNum(r.ci95,1)}</td>
+          <td>${fmtNum(r.min,0)}</td><td>${fmtNum(r.max,0)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+
+      ${envStats.length ? `
+      <h2 class="section-head">3. Parametry środowiskowe</h2>
+      <div class="tbl-wrap"><table class="stats">
+        <thead><tr>
+          <th>Parametr</th><th>Średnia (x̄)</th><th>Odch. standardowe (s)</th>
+          <th>95% CI</th><th>Minimum</th><th>Maksimum</th>
+        </tr></thead>
+        <tbody>${envStats.map(r => `<tr>
+          <td>${r.label}</td>
+          <td><span class="val-mean">${fmtNum(r.mean,2)}</span></td>
+          <td><span class="val-std">± ${fmtNum(r.std,2)}</span></td>
+          <td style="color:#c0392b;font-weight:bold">± ${fmtNum(r.ci95,2)}</td>
+          <td>${fmtNum(r.min,1)}</td><td>${fmtNum(r.max,1)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : ''}
+
+      <!-- ═══ CHARTS ═══ -->
+      <h2 class="section-head">4. Wykresy</h2>
+      <div class="charts-grid">
+
+        <!-- Wykres 1: rozkład różnicowy (skala log) — full width -->
+        <div class="chart-card chart-full">
+          <div class="chart-title">Rozkład wielkości cząstek — wartości różnicowe</div>
+          <div class="chart-desc">
+            Słupek = średnia (x̄). Słupki błędu: <strong style="color:#1a1a1a">grube = ± odchylenie standardowe</strong>,
+            <strong style="color:#c0392b">cienkie czerwone = 95% CI</strong>. Skala logarytmiczna.
+          </div>
+          <div style="position:relative; height:400px">
+            <canvas id="ch-diff-dist"></canvas>
+          </div>
+        </div>
+
+        <!-- Wykres 2: pojedyncze pomiary jako linie -->
+        <div class="chart-card chart-full">
+          <div class="chart-title">Porównanie pojedynczych pomiarów</div>
+          <div class="chart-desc">Każda linia to jeden plik — skumulowane zliczenia dla każdej średnicy cząstki (≥0,3 μm … ≥10 μm). Czarna przerywana = średnia grupowa. Skala logarytmiczna.</div>
+          <div style="position:relative; height:420px">
+            <canvas id="ch-samples"></canvas>
+          </div>
+        </div>
+
+        <!-- Wykres 3: skumulowane słupkowe + błędy -->
+        <div class="chart-card">
+          <div class="chart-title">Wartości skumulowane (x̄ ± odchylenie standardowe)</div>
+          <div class="chart-desc">Średnie zliczania skumulowanego z słupkami błędu.</div>
+          <canvas id="ch-cumul" height="200"></canvas>
+        </div>
+
+        <!-- Wykres 4: parametry środowiskowe -->
+        ${envStats.length ? `
+        <div class="chart-card">
+          <div class="chart-title">Parametry środowiskowe (x̄ ± odchylenie standardowe)</div>
+          <div class="chart-desc">Zakres min–max zaznaczony kolorem, słupek = średnia ± odchylenie standardowe</div>
+          <canvas id="ch-env" height="200"></canvas>
+        </div>` : ''}
+
+        <!-- Wykres 5: udział procentowy wielkości cząstek -->
+        <div class="chart-card">
+          <div class="chart-title">Udział procentowy wielkości cząstek</div>
+          <div class="chart-desc">Procentowy udział każdego przedziału w łącznej liczbie cząstek (z wartości średnich).</div>
+          <canvas id="ch-pie" height="200"></canvas>
+        </div>
+
+        <!-- Wykres 6: CV (współczynnik zmienności) -->
+        <div class="chart-card">
+          <div class="chart-title">Współczynnik zmienności CV (%)</div>
+          <div class="chart-desc">CV = s/x̄ × 100%. Miara względnej rozrzutu pomiarów dla każdego przedziału.</div>
+          <canvas id="ch-cv" height="200"></canvas>
+        </div>
+
+      </div>
+    `;
+
+    /* ════════════════════════════════════════
+       RENDER CHARTS (after innerHTML is set)
+    ════════════════════════════════════════ */
+
+    const diffLabels = diffStats.map(r => r.label);
+    const pmLabels   = pmStats.map(r => r.label);
+
+    /* ── Chart 1: Differential distribution — vertical bars, log scale ── */
+    makeChart('ch-diff-dist', {
+      type: 'bar',
+      data: {
+        labels: diffLabels,
+        datasets: [{
+          label: 'Średnia liczba cząstek',
+          data:       diffStats.map(r => r.mean),
+          errorBars:  diffStats.map(r => r.std),
+          ciBars:     diffStats.map(r => r.ci95),
+          backgroundColor: diffStats.map((_, i) => rgba(PALETTE[i % PALETTE.length], 0.75)),
+          borderColor:     diffStats.map((_, i) => PALETTE[i % PALETTE.length]),
+          borderWidth: 2,
+          borderRadius: 5,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const s = diffStats[ctx.dataIndex];
+                return [
+                  `Średnia: ${fmtNum(s.mean,1)} szt./L`,
+                  `± odchylenie standardowe:${fmtNum(s.std,1)}`,
+                  `95% CI:  ± ${fmtNum(s.ci95,1)}`,
+                  `Min: ${fmtNum(s.min,0)}   Max: ${fmtNum(s.max,0)}`,
+                ];
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { font: { size: 15 }, color: '#1a3558' },
+            grid:  { color: '#dde3ed' }
+          },
+          y: {
+            type: 'logarithmic',
+            title: { display: true, text: 'Liczba cząstek (szt./L)', font: { size: 14 } },
+            ticks: {
+              font: { size: 13 },
+              callback: v => {
+                const log = Math.log10(v);
+                return Number.isInteger(log) ? v.toLocaleString('pl-PL') : '';
+              }
+            },
+            grid: { color: '#dde3ed' }
+          }
+        }
+      }
+    });
+
+    /* ── Chart 2: Individual samples (log) ── */
+    const DASH_PATTERNS = [[], [6,3], [2,3], [10,3,2,3], [6,3,6,3,2,3], [14,3]];
+    const POINT_STYLES  = ['circle','triangle','rect','rectRot','star','crossRot'];
+
+    /* Skróć nazwę do daty (pierwsze 10 znaków) + nr porządkowy */
+    function shortName(fullName, idx) {
+      const base = fullName.replace(/\.txt$/i, '');
+      return base.length > 12 ? base.slice(0, 10) + '…' : base;
+    }
+
+    const sampleDatasets = parsed.map((f, i) => {
+      const pmVals = pmDefs.map(d => {
+        const v = f.data[d.key];
+        return v !== undefined ? Math.max(1, v) : null;
+      });
+      return {
+        label: `${i + 1}. ${shortName(f.name, i)}`,
+        data: pmVals,
+        borderColor:     PALETTE[i % PALETTE.length],
+        backgroundColor: rgba(PALETTE[i % PALETTE.length], 0.15),
+        borderWidth: 2,
+        borderDash: DASH_PATTERNS[i % DASH_PATTERNS.length],
+        pointRadius: 7,
+        pointHoverRadius: 11,
+        pointStyle: POINT_STYLES[i % POINT_STYLES.length],
+        tension: 0.2,
+        fill: false,
+      };
+    });
+
+    /* Średnia — gruba czarna przerywana, rysowana na wierzchu */
+    sampleDatasets.push({
+      label: '— Średnia',
+      data: pmStats.map(r => r.mean),
+      borderColor: '#111',
+      backgroundColor: 'transparent',
+      borderWidth: 3.5,
+      borderDash: [10, 4],
+      pointRadius: 8,
+      pointStyle: 'rectRot',
+      pointBackgroundColor: '#111',
+      tension: 0.2,
+      fill: false,
+      order: -1,
+    });
+
+    makeChart('ch-samples', {
+      type: 'line',
+      data: { labels: pmLabels, datasets: sampleDatasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'right',
+            align: 'center',
+            labels: {
+              font: { size: 14 },
+              boxWidth: 32,
+              padding: 14,
+              usePointStyle: true,
+            }
+          },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const v = ctx.parsed.y;
+                return `${ctx.dataset.label}: ${v != null ? v.toLocaleString('pl-PL') : '–'} szt./L`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { font: { size: 15 }, color: '#1a3558' },
+            grid:  { color: '#dde3ed' }
+          },
+          y: {
+            type: 'logarithmic',
+            title: { display: true, text: 'Liczba cząstek (szt./L) — skala log', font: { size: 14 } },
+            ticks: { font: { size: 13 }, callback: v => v.toLocaleString('pl-PL') },
+            grid:  { color: '#dde3ed' }
+          }
+        }
+      }
+    });
+
+    /* ── Chart 3: Cumulative bar + error bars ── */
+    makeChart('ch-cumul', {
+      type: 'bar',
+      data: {
+        labels: pmLabels,
+        datasets: [{
+          label: 'Średnia skumulowana',
+          data: pmStats.map(r => r.mean),
+          errorBars: pmStats.map(r => r.std),
+          ciBars:    pmStats.map(r => r.ci95),
+          backgroundColor: rgba('#2563a8', 0.70),
+          borderColor: '#1a3558',
+          borderWidth: 2,
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const s = pmStats[ctx.dataIndex];
+                return [`Średnia: ${fmtNum(s.mean,1)}`, `± ${fmtNum(s.std,1)}`];
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { font: { size: 14 } }, grid: { color: '#dde3ed' } },
+          y: {
+            title: { display: true, text: 'szt./L', font: { size: 14 } },
+            ticks: { font: { size: 13 }, callback: v => v.toLocaleString('pl-PL') },
+            grid: { color: '#dde3ed' }
+          }
+        }
+      }
+    });
+
+    /* ── Chart 4: Environmental parameters ── */
+    if (envStats.length) {
+      const envColors = ['#c0392b','#2563a8','#1a7a3c','#7b3fa0'];
+      makeChart('ch-env', {
+        type: 'bar',
+        data: {
+          labels: envStats.map(r => r.label),
+          datasets: [
+            {
+              label: 'Zakres (min–max)',
+              data: envStats.map(r => [r.min, r.max]),
+              backgroundColor: envStats.map((_, i) => rgba(envColors[i % envColors.length], 0.18)),
+              borderColor:     envStats.map((_, i) => rgba(envColors[i % envColors.length], 0.35)),
+              borderWidth: 1,
+              borderRadius: 3,
+              barPercentage: 0.55,
+            },
+            {
+              label: 'Średnia ± odchylenie standardowe',
+              data: envStats.map(r => [r.mean - r.std, r.mean + r.std]),
+              backgroundColor: envStats.map((_, i) => rgba(envColors[i % envColors.length], 0.55)),
+              borderColor:     envStats.map((_, i) => envColors[i % envColors.length]),
+              borderWidth: 2,
+              borderRadius: 3,
+              barPercentage: 0.35,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { position: 'bottom', labels: { font: { size: 14 }, padding: 14 } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const s = envStats[ctx.dataIndex];
+                  if (ctx.datasetIndex === 0) return `Zakres: ${fmtNum(s.min,1)} – ${fmtNum(s.max,1)}`;
+                  return `Średnia: ${fmtNum(s.mean,2)}  ± ${fmtNum(s.std,2)}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { font: { size: 14 } }, grid: { color: '#dde3ed' } },
+            y: { ticks: { font: { size: 13 } }, grid: { color: '#dde3ed' } }
+          }
+        }
+      });
+    }
+
+    /* ── Chart 5: Pie — percentage share ── */
+    const pieVals  = diffStats.map(r => r.mean);
+    const pieTotal = pieVals.reduce((a, b) => a + b, 0);
+    makeChart('ch-pie', {
+      type: 'doughnut',
+      data: {
+        labels: diffLabels,
+        datasets: [{
+          data: pieVals,
+          backgroundColor: diffLabels.map((_, i) => rgba(PALETTE[i % PALETTE.length], 0.82)),
+          borderColor: diffLabels.map((_, i) => PALETTE[i % PALETTE.length]),
+          borderWidth: 2,
+          hoverOffset: 10,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 14 }, padding: 14 } },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const pct = pieTotal > 0 ? ((ctx.parsed / pieTotal) * 100).toFixed(1) : 0;
+                return `${ctx.label}: ${fmtNum(ctx.parsed, 0)} szt./L (${pct}%)`;
+              }
+            }
+          }
+        }
+      }
+    });
+
+    /* ── Chart 6: CV ── */
+    const cvVals = diffStats.map(r => r.mean > 0 ? (r.std / r.mean) * 100 : 0);
+    makeChart('ch-cv', {
+      type: 'bar',
+      data: {
+        labels: diffLabels,
+        datasets: [{
+          label: 'CV (%)',
+          data: cvVals,
+          backgroundColor: cvVals.map(v =>
+            v < 10 ? rgba('#1a7a3c', 0.75) :
+            v < 25 ? rgba('#c8971c', 0.75) :
+                     rgba('#c0392b', 0.75)
+          ),
+          borderColor: cvVals.map(v =>
+            v < 10 ? '#1a7a3c' : v < 25 ? '#c8971c' : '#c0392b'
+          ),
+          borderWidth: 2,
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: ctx => `CV = ${ctx.parsed.toFixed(1)} %` } }
+        },
+        scales: {
+          x: { ticks: { font: { size: 14 } }, grid: { color: '#dde3ed' } },
+          y: {
+            title: { display: true, text: 'CV (%)', font: { size: 14 } },
+            ticks: { font: { size: 13 }, callback: v => v + ' %' },
+            grid: { color: '#dde3ed' },
+            min: 0,
+          }
+        }
+      }
+    });
+
+    resultsDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ── Clear ── */
+  function clearAll() {
+    destroyCharts();
+    loadedFiles = [];
+    document.getElementById('file-items').innerHTML = '';
+    document.getElementById('file-section').style.display = 'none';
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('file-input').value  = '';
+  }
+</script>
+</body>
+</html>
